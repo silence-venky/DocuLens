@@ -7,7 +7,7 @@ app = FastAPI(title="DocuLens API")
 default_origins = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
-    "https://docu-lens-8bntz8zxg-silence-venkys-projects.vercel.app",
+    "https://docu-lens-liart.vercel.app/",
 ]
 
 env_origins = [
