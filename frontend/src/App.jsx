@@ -48,7 +48,7 @@ export default function App() {
   const [asking, setAsking] = useState(false);
   const [bannerError, setBannerError] = useState("");
 
-  async function loadWorkspace() {
+  async function loadWorkspace(preferredSessionId = null) {
     const [meData, docsData, sessionsData] = await Promise.all([
       authApi.me(),
       docsApi.list(),
@@ -58,7 +58,12 @@ export default function App() {
     setDocuments(docsData);
     setSessions(sessionsData);
 
-    if (sessionsData.length > 0 && !activeSessionId) {
+    const targetSessionId = preferredSessionId ?? activeSessionId;
+    if (targetSessionId) {
+      setActiveSessionId(targetSessionId);
+      const msgs = await chatApi.messages(targetSessionId);
+      setMessages(msgs);
+    } else if (sessionsData.length > 0) {
       const firstId = sessionsData[0].id;
       setActiveSessionId(firstId);
       const msgs = await chatApi.messages(firstId);
@@ -188,8 +193,12 @@ export default function App() {
         top_k: 4,
       });
       setActiveSessionId(res.session_id);
-      setSessions(await chatApi.sessions());
-      setMessages(await chatApi.messages(res.session_id));
+      const [updatedSessions, updatedMessages] = await Promise.all([
+        chatApi.sessions(),
+        chatApi.messages(res.session_id),
+      ]);
+      setSessions(updatedSessions);
+      setMessages(updatedMessages);
     } catch (err) {
       setBannerError(err.message);
     } finally {
@@ -200,75 +209,130 @@ export default function App() {
   if (!user) {
     return (
       <div className="auth-shell">
-        <span className="sticker s1" aria-hidden="true">⚡</span>
-        <span className="sticker s2" aria-hidden="true">✨</span>
-        <span className="sticker s3" aria-hidden="true">📄</span>
+        <div className="auth-grid">
+          <div className="auth-showcase">
+            <div className="auth-pill">⚡ Cited RAG · FastAPI + Gemini</div>
 
-        <div className="auth-card">
-          <div className="auth-brand">
-            <GhostEmblem size={44} />
-            <div>
-              <h1>DocuLens</h1>
-              <p className="muted small">Snap-fast RAG answers with receipts</p>
+            <div className="auth-hero-brand">
+              <GhostEmblem size={54} />
+              <div>
+                <h1>DocuLens</h1>
+                <p className="auth-tagline">
+                  Snap-fast document Q&amp;A with grounded answers and page-level source receipts.
+                </p>
+              </div>
+            </div>
+
+            <div className="auth-features">
+              <div className="auth-feature-item">
+                <span className="auth-feature-icon">📌</span>
+                <div>
+                  <strong>Verifiable Source Receipts</strong>
+                  <p>Every answer highlights the exact document, page number, and chunk used.</p>
+                </div>
+              </div>
+
+              <div className="auth-feature-item">
+                <span className="auth-feature-icon">📂</span>
+                <div>
+                  <strong>Instant PDF, TXT &amp; Markdown Indexing</strong>
+                  <p>Upload files once and query across your full library or filter to a single doc.</p>
+                </div>
+              </div>
+
+              <div className="auth-feature-item">
+                <span className="auth-feature-icon">💬</span>
+                <div>
+                  <strong>Persistent Chat Streaks</strong>
+                  <p>Resume previous research threads anytime with live latency telemetry.</p>
+                </div>
+              </div>
             </div>
           </div>
 
-          <div className="tabs">
-            <button
-              type="button"
-              className={authMode === "login" ? "active" : ""}
-              onClick={() => setAuthMode("login")}
-            >
-              Sign In
-            </button>
-            <button
-              type="button"
-              className={authMode === "register" ? "active" : ""}
-              onClick={() => setAuthMode("register")}
-            >
-              Register
-            </button>
-          </div>
+          <div className="auth-card">
+            <div className="auth-card-top">
+              <h2>{authMode === "login" ? "Welcome back" : "Create account"}</h2>
+              <GhostEmblem size={38} />
+            </div>
+            <p className="muted small">
+              {authMode === "login"
+                ? "Sign in to open your indexed docs and chat history."
+                : "Register in seconds to start uploading and asking questions."}
+            </p>
 
-          <form onSubmit={handleAuthSubmit} className="stack">
-            {authMode === "register" && (
-              <input
-                type="text"
-                placeholder="Full Name"
-                value={authForm.full_name}
-                onChange={(e) =>
-                  setAuthForm({ ...authForm, full_name: e.target.value })
-                }
-                required
-              />
-            )}
-            <input
-              type="email"
-              placeholder="Email address"
-              value={authForm.email}
-              onChange={(e) =>
-                setAuthForm({ ...authForm, email: e.target.value })
-              }
-              required
-            />
-            <input
-              type="password"
-              placeholder="Password (min 6 chars)"
-              value={authForm.password}
-              onChange={(e) =>
-                setAuthForm({ ...authForm, password: e.target.value })
-              }
-              required
-            />
-            {authError && <div className="error-box">{authError}</div>}
-            <button type="submit" className="primary-btn" disabled={authLoading}>
-              {authLoading
-                ? "Snapping in..."
-                : authMode === "login"
-                ? "Sign In ⚡"
-                : "Create Account ✨"}
-            </button>
-          </form>
+            <div className="tabs">
+              <button
+                type="button"
+                className={authMode === "login" ? "active" : ""}
+                onClick={() => {
+                  setAuthMode("login");
+                  setAuthError("");
+                }}
+              >
+                Sign In
+              </button>
+              <button
+                type="button"
+                className={authMode === "register" ? "active" : ""}
+                onClick={() => {
+                  setAuthMode("register");
+                  setAuthError("");
+                }}
+              >
+                Register
+              </button>
+            </div>
+
+            <form onSubmit={handleAuthSubmit} className="stack">
+              {authMode === "register" && (
+                <label className="field-label">
+                  Full Name
+                  <input
+                    type="text"
+                    placeholder="Enter your full name"
+                    value={authForm.full_name}
+                    onChange={(e) =>
+                      setAuthForm({ ...authForm, full_name: e.target.value })
+                    }
+                    required
+                  />
+                </label>
+              )}
+              <label className="field-label">
+                Email Address
+                <input
+                  type="email"
+                  placeholder="you@example.com"
+                  value={authForm.email}
+                  onChange={(e) =>
+                    setAuthForm({ ...authForm, email: e.target.value })
+                  }
+                  required
+                />
+              </label>
+              <label className="field-label">
+                Password
+                <input
+                  type="password"
+                  placeholder="Min 6 characters"
+                  value={authForm.password}
+                  onChange={(e) =>
+                    setAuthForm({ ...authForm, password: e.target.value })
+                  }
+                  required
+                />
+              </label>
+              {authError && <div className="error-box">{authError}</div>}
+              <button type="submit" className="primary-btn auth-submit" disabled={authLoading}>
+                {authLoading
+                  ? "Connecting to server..."
+                  : authMode === "login"
+                  ? "Sign In ⚡"
+                  : "Create Account ✨"}
+              </button>
+            </form>
+          </div>
         </div>
       </div>
     );

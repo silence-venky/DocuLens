@@ -7,16 +7,16 @@ app = FastAPI(title="DocuLens API")
 default_origins = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
-    "https://docu-lens-liart.vercel.app/",
+    "https://docu-lens-liart.vercel.app",
 ]
 
 env_origins = [
-    origin.strip()
+    origin.strip().rstrip("/")
     for origin in os.getenv("ALLOWED_ORIGINS", "").split(",")
     if origin.strip()
 ]
 
-allow_origins = list(dict.fromkeys(default_origins + env_origins))
+allow_origins = list(dict.fromkeys([o.rstrip("/") for o in default_origins] + env_origins))
 
 app.add_middleware(
     CORSMiddleware,

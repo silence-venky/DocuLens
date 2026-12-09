@@ -1,4 +1,6 @@
-const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
+const rawApiBase =
+  import.meta.env.VITE_API_BASE_URL || "https://doculens-ic41.onrender.com";
+const API_BASE = rawApiBase.replace(/\/+$/, "");
 
 export function getToken() {
   return localStorage.getItem("doculens_token");
@@ -23,12 +25,16 @@ async function request(path, options = {}) {
     headers["Authorization"] = `Bearer ${token}`;
   }
 
-  const res = await fetch(`${API_BASE}${path}`, {
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  const res = await fetch(`${API_BASE}${normalizedPath}`, {
     ...options,
     headers,
   });
 
   if (!res.ok) {
+    if (res.status === 401) {
+      clearToken();
+    }
     let message = `Request failed (${res.status})`;
     try {
       const errData = await res.json();
