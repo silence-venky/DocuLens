@@ -211,8 +211,6 @@ export default function App() {
       <div className="auth-shell">
         <div className="auth-grid">
           <div className="auth-showcase">
-            <div className="auth-pill">⚡ Cited RAG · FastAPI + Gemini</div>
-
             <div className="auth-hero-brand">
               <GhostEmblem size={54} />
               <div>
@@ -396,16 +394,14 @@ export default function App() {
                     <span className="status-tag">{doc.status}</span>
                   </div>
                 </div>
-                {user.role === "admin" && (
-                  <button
-                    type="button"
-                    className="danger-btn"
-                    onClick={() => handleDeleteDoc(doc.id)}
-                    title="Delete document"
-                  >
-                    ×
-                  </button>
-                )}
+                <button
+                  type="button"
+                  className="danger-btn"
+                  onClick={() => handleDeleteDoc(doc.id)}
+                  title="Delete document"
+                >
+                  ×
+                </button>
               </div>
             ))}
           </div>
