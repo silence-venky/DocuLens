@@ -20,10 +20,7 @@ ALLOWED_EXTENSIONS = {".pdf", ".txt", ".md"}
 
 
 def _get_user_document_query(db: Session, current_user: User):
-    query = db.query(Document)
-    if getattr(current_user, "role", None) != "admin":
-        query = query.filter(Document.uploaded_by == current_user.id)
-    return query
+    return db.query(Document).filter(Document.uploaded_by == current_user.id)
 
 
 @router.post("/upload", response_model=DocumentResponse, status_code=status.HTTP_201_CREATED)

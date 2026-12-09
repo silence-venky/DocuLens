@@ -16,10 +16,7 @@ router = APIRouter(prefix="/chat", tags=["RAG Chat & Telemetry"])
 
 
 def _user_documents_query(db: Session, current_user: User):
-    query = db.query(Document)
-    if getattr(current_user, "role", None) != "admin":
-        query = query.filter(Document.uploaded_by == current_user.id)
-    return query
+    return db.query(Document).filter(Document.uploaded_by == current_user.id)
 
 
 @router.post("/ask", response_model=ChatAskResponse)
@@ -63,14 +60,12 @@ def ask_question(
     db.add(user_msg)
     db.commit()
 
-    allowed_doc_ids = None
-    if getattr(current_user, "role", None) != "admin":
-        allowed_doc_ids = [
-            row[0]
-            for row in _user_documents_query(db, current_user)
-            .with_entities(Document.id)
-            .all()
-        ]
+    allowed_doc_ids = [
+        row[0]
+        for row in _user_documents_query(db, current_user)
+        .with_entities(Document.id)
+        .all()
+    ]
 
     start_time = time.perf_counter()
     answer_text, citations = answer_with_rag(
