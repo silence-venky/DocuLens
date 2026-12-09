@@ -101,6 +101,7 @@ def index_chunks_in_chroma(
     document_id: int,
     doc_title: str,
     chunks: list[dict],
+    user_id: int | None = None,
 ) -> None:
     if not chunks:
         return
@@ -108,19 +109,23 @@ def index_chunks_in_chroma(
     vectors = embed_texts([c["content"] for c in chunks])
     collection = get_chroma_collection()
 
+    metadatas = []
+    for c in chunks:
+        meta = {
+            "document_id": document_id,
+            "doc_title": doc_title,
+            "page_number": c["page_number"],
+            "chunk_index": c["chunk_index"],
+        }
+        if user_id is not None:
+            meta["user_id"] = user_id
+        metadatas.append(meta)
+
     collection.upsert(
         ids=[c["vector_id"] for c in chunks],
         embeddings=vectors,
         documents=[c["content"] for c in chunks],
-        metadatas=[
-            {
-                "document_id": document_id,
-                "doc_title": doc_title,
-                "page_number": c["page_number"],
-                "chunk_index": c["chunk_index"],
-            }
-            for c in chunks
-        ],
+        metadatas=metadatas,
     )
 
 
@@ -130,10 +135,37 @@ def delete_chunks_from_chroma(vector_ids: list[str]) -> None:
     collection = get_chroma_collection()
     collection.delete(ids=vector_ids)
 
+
+def _build_where_filter(
+    document_id: int | None = None,
+    user_id: int | None = None,
+    allowed_document_ids: list[int] | None = None,
+) -> dict | None:
+    conditions: list[dict] = []
+
+    if document_id is not None:
+        conditions.append({"document_id": document_id})
+    elif allowed_document_ids is not None:
+        if not allowed_document_ids:
+            return {"document_id": -1}
+        conditions.append({"document_id": {"$in": allowed_document_ids}})
+
+    if user_id is not None:
+        conditions.append({"user_id": user_id})
+
+    if not conditions:
+        return None
+    if len(conditions) == 1:
+        return conditions[0]
+    return {"$and": conditions}
+
+
 def answer_with_rag(
     question: str,
     document_id: int | None = None,
     top_k: int = 4,
+    user_id: int | None = None,
+    allowed_document_ids: list[int] | None = None,
 ) -> tuple[str, list[dict]]:
     """Retrieves matching chunks from ChromaDB and generates a grounded answer via Gemini."""
     collection = get_chroma_collection()
@@ -144,7 +176,11 @@ def answer_with_rag(
         )
 
     query_embedding = embed_texts([question])[0]
-    where_filter = {"document_id": document_id} if document_id is not None else None
+    where_filter = _build_where_filter(
+        document_id=document_id,
+        user_id=user_id,
+        allowed_document_ids=allowed_document_ids,
+    )
 
     results = collection.query(
         query_embeddings=[query_embedding],

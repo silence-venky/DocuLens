@@ -3,7 +3,7 @@ import shutil
 import uuid
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from sqlalchemy.orm import Session
-from app.auth import get_current_user, require_admin
+from app.auth import get_current_user
 from app.database import get_db
 from app.models import Document, DocumentChunk, User
 from app.rag_service import (
@@ -17,6 +17,13 @@ from app.schemas import DocumentResponse
 router = APIRouter(prefix="/documents", tags=["Documents"])
 UPLOAD_DIR = Path("uploads")
 ALLOWED_EXTENSIONS = {".pdf", ".txt", ".md"}
+
+
+def _get_user_document_query(db: Session, current_user: User):
+    query = db.query(Document)
+    if getattr(current_user, "role", None) != "admin":
+        query = query.filter(Document.uploaded_by == current_user.id)
+    return query
 
 
 @router.post("/upload", response_model=DocumentResponse, status_code=status.HTTP_201_CREATED)
@@ -67,6 +74,7 @@ def upload_document(
             document_id=doc.id,
             doc_title=doc.title,
             chunks=chunks,
+            user_id=current_user.id,
         )
 
         db_chunks = [
@@ -106,7 +114,11 @@ def list_documents(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    return db.query(Document).order_by(Document.created_at.desc()).all()
+    return (
+        _get_user_document_query(db, current_user)
+        .order_by(Document.created_at.desc())
+        .all()
+    )
 
 
 @router.get("/{doc_id}", response_model=DocumentResponse)
@@ -115,7 +127,7 @@ def get_document(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    doc = db.query(Document).filter(Document.id == doc_id).first()
+    doc = _get_user_document_query(db, current_user).filter(Document.id == doc_id).first()
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
     return doc
@@ -125,9 +137,9 @@ def get_document(
 def delete_document(
     doc_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_admin),
+    current_user: User = Depends(get_current_user),
 ):
-    doc = db.query(Document).filter(Document.id == doc_id).first()
+    doc = _get_user_document_query(db, current_user).filter(Document.id == doc_id).first()
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
 

@@ -15,6 +15,13 @@ from app.schemas import (
 router = APIRouter(prefix="/chat", tags=["RAG Chat & Telemetry"])
 
 
+def _user_documents_query(db: Session, current_user: User):
+    query = db.query(Document)
+    if getattr(current_user, "role", None) != "admin":
+        query = query.filter(Document.uploaded_by == current_user.id)
+    return query
+
+
 @router.post("/ask", response_model=ChatAskResponse)
 def ask_question(
     payload: ChatAskRequest,
@@ -22,7 +29,11 @@ def ask_question(
     current_user: User = Depends(get_current_user),
 ):
     if payload.document_id is not None:
-        doc = db.query(Document).filter(Document.id == payload.document_id).first()
+        doc = (
+            _user_documents_query(db, current_user)
+            .filter(Document.id == payload.document_id)
+            .first()
+        )
         if not doc:
             raise HTTPException(status_code=404, detail="Target document not found")
 
@@ -52,11 +63,22 @@ def ask_question(
     db.add(user_msg)
     db.commit()
 
+    allowed_doc_ids = None
+    if getattr(current_user, "role", None) != "admin":
+        allowed_doc_ids = [
+            row[0]
+            for row in _user_documents_query(db, current_user)
+            .with_entities(Document.id)
+            .all()
+        ]
+
     start_time = time.perf_counter()
     answer_text, citations = answer_with_rag(
         question=payload.question.strip(),
         document_id=payload.document_id,
         top_k=payload.top_k,
+        user_id=current_user.id,
+        allowed_document_ids=allowed_doc_ids,
     )
     latency_ms = int((time.perf_counter() - start_time) * 1000)
 
